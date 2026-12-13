@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+const dir = await mkdtemp(path.join(os.tmpdir(), 'bagibayar-test-'));
+const port = 18000 + Math.floor(Math.random() * 20000);
+const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', BAGIBAYAR_DB: path.join(dir, 'db', 'data.json') };
+const server = spawn(process.execPath, ['backend/server.js'], { env, stdio: 'ignore' });
+const base = `http://127.0.0.1:${port}`;
+async function wait() { for (let i=0;i<60;i++){try{const r=await fetch(`${base}/api/health`);if(r.ok)return;}catch{}await delay(50);}throw new Error('Server did not start'); }
+const database = { schema:'bagibayar/database-v1', members:[{id:'a',name:'Ayu'},{id:'b',name:'Bima'}], expenses:[{id:'e',title:'Kopi',amount:101,payerId:'a',participantIds:['a','b'],createdAt:'2026-01-01T00:00:00Z'}] };
+test('API database: baca, simpan, ekspor unduhan, impor, dan validasi tanpa korupsi', async t => {
+  t.after(async()=>{server.kill();await rm(dir,{recursive:true,force:true});});
+  await wait();
+  assert.deepEqual(await (await fetch(`${base}/api/database`)).json(),{schema:'bagibayar/database-v1',members:[],expenses:[]});
+  let response=await fetch(`${base}/api/database`,{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(database)});
+  assert.equal(response.status,200);
+  assert.deepEqual((await response.json()).database,database);
+  assert.deepEqual(JSON.parse(await readFile(path.join(dir,'db','data.json'),'utf8')),database);
+  response=await fetch(`${base}/api/database/export`);
+  assert.equal(response.status,200);assert.match(response.headers.get('content-disposition'),/attachment/);assert.deepEqual(await response.json(),database);
+  const replacement={schema:'bagibayar/database-v1',members:[{id:'c',name:'Cici'}],expenses:[]};
+  response=await fetch(`${base}/api/database/import`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(replacement)});
+  assert.equal(response.status,200);assert.deepEqual((await response.json()).database,replacement);
+  response=await fetch(`${base}/api/database/import`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...database,expenses:[{...database.expenses[0],participantIds:['missing']}]})});
+  assert.equal(response.status,400);assert.deepEqual(await (await fetch(`${base}/api/database`)).json(),replacement);
+  response=await fetch(`${base}/api/database/import`,{method:'POST',headers:{'content-type':'application/json'},body:'not-json'});
+  assert.equal(response.status,400);
+  response=await fetch(`${base}/`);assert.equal(response.status,200);assert.match(await response.text(),/BagiBayar/);
+});

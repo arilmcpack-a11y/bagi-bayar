@@ -1,96 +1,63 @@
-import { calculateBalances, settleBalances } from './core.js';
-const KEY = 'bagibayar.v1';
-const $ = (selector) => document.querySelector(selector);
-const money = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
-const state = load();
-function load() {
-  try {
-    const value = JSON.parse(localStorage.getItem(KEY) || '{"members":[],"expenses":[]}');
-    if (!Array.isArray(value.members) || !Array.isArray(value.expenses)) throw new Error('invalid');
-    return value;
-  } catch { return { members: [], expenses: [] }; }
+import { calculateBalances, settleBalances, validateDatabase, DATABASE_SCHEMA } from './core.js';
+const $ = selector => document.querySelector(selector);
+let money = new Intl.NumberFormat('id-ID', { style:'currency', currency:'IDR', maximumFractionDigits:0 });
+const i18n = {
+ id:{eyebrow:'PATUNGAN, TANPA RIBET',headline:'Urusan patungan<br><em>jadi beres.</em>',intro:'Catat siapa bayar apa. Biar hitungannya yang menentukan siapa transfer ke siapa.',totalLabel:'TOTAL PENGELUARAN',expensesLabel:'CATATAN BIAYA',membersLabel:'ANGGOTA',step1:'LANGKAH 01',whoJoins:'Siapa ikut?',memberName:'Nama anggota',memberPlaceholder:'Tambahkan nama anggota',add:'Tambah',memberEmpty:'Mulai dengan menambahkan orang yang ikut patungan.',step2:'LANGKAH 02',addExpense:'Catat pengeluaran',forWhat:'Untuk apa?',expensePlaceholder:'Contoh: Makan malam',amount:'Nominal (Rp)',paidBy:'Dibayar oleh',sharedWith:'Dibagi dengan',saveExpense:'Catat pengeluaran',history:'RIWAYAT',expenses:'Pengeluaran',deleteAll:'Hapus semua',preferences:'PENGATURAN',lookAndFeel:'Tampilan & bahasa',themeMode:'Mode warna',light:'Terang',dark:'Gelap',system:'Ikuti sistem',visualStyle:'Gaya tampilan',normal:'Normal',glass:'Liquid Glass',accent:'Warna tema',forest:'Hutan',ocean:'Samudra',plum:'Plum',sunset:'Senja',language:'Bahasa',dataTitle:'DATABASE',backupTitle:'Cadangan data',backupHint:'Database tersimpan di server lokal ini. Unduh cadangan atau pulihkan dari berkas JSON.',downloadBackup:'Unduh database',uploadBackup:'Unggah database',backupWarning:'Mengunggah database akan mengganti semua data saat ini. Unduh cadangan dahulu jika perlu.',result:'HASIL HITUNGAN',whoPays:'Siapa bayar siapa?',rounding:'Pembagian menyisakan selisih kecil yang dibagikan bergiliran sesuai urutan peserta.',privacyStrong:'Data milikmu.',privacyText:'Tersimpan di database server lokal. Unduh cadangan berkala agar aman.',footer:'Dirancang untuk bikin urusan uang bareng terasa lebih ringan.',footerMeta:'Gratis · Database lokal · Tanpa akun',payerPlaceholder:'Pilih yang membayar',addMemberFirst:'Tambah anggota dulu',participantsEmpty:'Tambahkan anggota dulu.',expenseEmpty:'Pengeluaran yang dicatat akan muncul di sini.',settlementEmpty:'Tambahkan anggota dan pengeluaran untuk melihat pembagian.',allEven:'Semua sudah pas. Tidak ada transfer yang diperlukan.',invalidData:'Data pembagian belum lengkap. Periksa anggota dan pengeluaran.',paid:'Dibayar',people:'orang',receives:'menerima',owes:'perlu membayar',settled:'lunas',deleteMember:'Hapus anggota',removeExpense:'Hapus',deleteMemberLinked:'Hapus dulu biaya yang melibatkan anggota ini.',memberDuplicate:'Nama anggota itu sudah ada.',memberRemoved:'Anggota dihapus.',expenseSaved:'Pengeluaran berhasil dicatat.',expenseRemoved:'Pengeluaran dihapus.',allDeleted:'Semua pengeluaran dihapus.',fillExpense:'Lengkapi biaya, nominal, pembayar, dan peserta.',confirmDelete:'Hapus semua catatan pengeluaran? Anggota tetap disimpan.',confirmImport:'Pulihkan database ini dan ganti seluruh data saat ini?',importSuccess:'Database berhasil dipulihkan.',importFail:'Gagal mengimpor database',dbOnline:'Database tersambung dan tersimpan di server lokal.',dbOffline:'Server database tidak terhubung. Mulai aplikasi dengan npm start agar penyimpanan persisten aktif.',readError:'Gagal membaca database server.',saved:'Tersimpan di server.',exportError:'Ekspor database gagal.',invalidFile:'Berkas JSON tidak valid atau bukan ekspor BagiBayar.',savedLocalOnly:'Disimpan hanya di browser karena server tidak tersambung.'},
+ en:{eyebrow:'SHARED COSTS, SIMPLIFIED',headline:'Sharing costs<br><em>made simple.</em>',intro:'Record who paid for what. Let the math figure out who pays whom.',totalLabel:'TOTAL SPENDING',expensesLabel:'EXPENSES',membersLabel:'MEMBERS',step1:'STEP 01',whoJoins:'Who is joining?',memberName:'Member name',memberPlaceholder:'Add a member name',add:'Add',memberEmpty:'Start by adding people sharing the costs.',step2:'STEP 02',addExpense:'Add an expense',forWhat:'What for?',expensePlaceholder:'Example: Dinner',amount:'Amount (IDR)',paidBy:'Paid by',sharedWith:'Split with',saveExpense:'Save expense',history:'HISTORY',expenses:'Expenses',deleteAll:'Clear all',preferences:'PREFERENCES',lookAndFeel:'Appearance & language',themeMode:'Color mode',light:'Light',dark:'Dark',system:'System',visualStyle:'Visual style',normal:'Normal',glass:'Liquid Glass',accent:'Theme color',forest:'Forest',ocean:'Ocean',plum:'Plum',sunset:'Sunset',language:'Language',dataTitle:'DATABASE',backupTitle:'Data backup',backupHint:'Your database is stored on this local server. Download a backup or restore from a JSON file.',downloadBackup:'Download database',uploadBackup:'Upload database',backupWarning:'Uploading a database replaces all current data. Download a backup first if needed.',result:'SETTLEMENT',whoPays:'Who pays whom?',rounding:'Small rounding differences are allocated in participant order.',privacyStrong:'Your data, your choice.',privacyText:'Stored in the local server database. Download backups regularly to stay safe.',footer:'Making shared expenses a little lighter.',footerMeta:'Free · Local database · No account',payerPlaceholder:'Choose payer',addMemberFirst:'Add a member first',participantsEmpty:'Add members first.',expenseEmpty:'Saved expenses will appear here.',settlementEmpty:'Add members and expenses to see the settlement.',allEven:'All settled. No transfers needed.',invalidData:'The settlement data is incomplete. Check members and expenses.',paid:'Paid by',people:'people',receives:'receives',owes:'owes',settled:'settled',deleteMember:'Remove member',removeExpense:'Remove',deleteMemberLinked:'Remove expenses involving this member first.',memberDuplicate:'That member name already exists.',memberRemoved:'Member removed.',expenseSaved:'Expense saved.',expenseRemoved:'Expense removed.',allDeleted:'All expenses cleared.',fillExpense:'Enter a title, amount, payer, and participants.',confirmDelete:'Delete all expenses? Members will remain.',confirmImport:'Restore this database and replace all current data?',importSuccess:'Database restored successfully.',importFail:'Could not import database',dbOnline:'Connected. Data is saved to the local server database.',dbOffline:'Database server is not connected. Run npm start to enable persistent storage.',readError:'Could not read the server database.',saved:'Saved to server.',exportError:'Database export failed.',invalidFile:'Invalid JSON or not a BagiBayar backup.',savedLocalOnly:'Saved only in this browser because the server is disconnected.'}
+};
+let state = { members:[], expenses:[] }, serverOnline = false, toastTimer;
+const prefKey = 'bagibayar.preferences.v1';
+let prefs = { appearance:'system', style:'normal', accent:'forest', language:'id' };
+try { prefs = { ...prefs, ...JSON.parse(localStorage.getItem(prefKey) || '{}') }; } catch {}
+const t = key => i18n[prefs.language]?.[key] || i18n.id[key] || key;
+function showToast(message) { const box=$('#toast'); box.textContent=message; box.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>box.classList.remove('show'),2600); }
+function esc(text) { const node=document.createElement('span'); node.textContent=text; return node.innerHTML.replaceAll('"','&quot;').replaceAll("'",'&#39;'); }
+function applyPrefs() {
+  const root=document.documentElement;
+  const systemDark=window.matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.mode=prefs.appearance==='system'?(systemDark?'dark':'light'):prefs.appearance;
+  root.dataset.style=prefs.style; root.dataset.accent=prefs.accent;
+  document.documentElement.lang=prefs.language;
+  document.querySelectorAll('[data-i18n]').forEach(el=>{const key=el.dataset.i18n;if(i18n[prefs.language][key])el.innerHTML=i18n[prefs.language][key];});
+  $('#member-name').placeholder=t('memberPlaceholder'); $('#expense-title').placeholder=t('expensePlaceholder');
+  $('#appearance').value=prefs.appearance; $('#visual-style').value=prefs.style; $('#accent').value=prefs.accent; $('#language').value=prefs.language;
+  render();
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
-function id() { return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`; }
-function safe(text) { const node = document.createElement('span'); node.textContent = text; return node.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;'); }
-function toast(message) { const box = $('#toast'); box.textContent = message; box.classList.add('show'); clearTimeout(toast.timer); toast.timer = setTimeout(() => box.classList.remove('show'), 2300); }
-function render() {
-  const memberList = $('#member-list'); memberList.replaceChildren();
-  for (const member of state.members) {
-    const li = document.createElement('li'); li.className = 'member-chip';
-    li.innerHTML = `<span class="avatar">${safe(member.name.trim().charAt(0).toUpperCase())}</span><span>${safe(member.name)}</span><button class="remove-member" type="button" aria-label="Hapus ${safe(member.name)}" title="Hapus anggota">×</button>`;
-    li.querySelector('button').addEventListener('click', () => {
-      if (state.expenses.some(exp => exp.payerId === member.id || exp.participantIds.includes(member.id))) return toast('Hapus dulu biaya yang melibatkan anggota ini.');
-      state.members = state.members.filter(item => item.id !== member.id); save(); render(); toast('Anggota dihapus.');
-    });
-    memberList.append(li);
-  }
-  $('#member-empty').hidden = state.members.length > 0;
-  const payer = $('#expense-payer'); payer.replaceChildren();
-  payer.disabled = state.members.length === 0; $('#expense-submit').disabled = state.members.length === 0;
-  if (!state.members.length) payer.add(new Option('Tambah anggota dulu', ''));
-  else { payer.add(new Option('Pilih yang membayar', '')); state.members.forEach(m => payer.add(new Option(m.name, m.id))); }
-  const participants = $('#participant-options'); participants.replaceChildren();
-  if (!state.members.length) participants.innerHTML = '<span class="hint">Tambahkan anggota dulu.</span>';
-  else state.members.forEach((member, index) => {
-    const label = document.createElement('label'); label.className = 'check-option';
-    const input = document.createElement('input'); input.type = 'checkbox'; input.name = 'participants'; input.value = member.id; input.checked = true; input.id = `participant-${index}`;
-    const span = document.createElement('span'); span.textContent = member.name;
-    label.append(input, span); participants.append(label);
-  });
-  const expenses = $('#expense-list'); expenses.replaceChildren();
-  state.expenses.forEach(exp => {
-    const payerName = state.members.find(m => m.id === exp.payerId)?.name || 'Anggota dihapus';
-    const row = document.createElement('div'); row.className = 'expense-row';
-    row.innerHTML = `<div><div class="expense-title">${safe(exp.title)}</div><span class="expense-meta">Dibayar ${safe(payerName)} · ${exp.participantIds.length} orang</span></div><span class="expense-amount">${money.format(exp.amount)}</span><button type="button" class="delete-expense" aria-label="Hapus ${safe(exp.title)}">×</button>`;
-    row.querySelector('button').addEventListener('click', () => { state.expenses = state.expenses.filter(x => x.id !== exp.id); save(); render(); toast('Pengeluaran dihapus.'); });
-    expenses.append(row);
-  });
-  $('#expense-empty').hidden = state.expenses.length > 0;
-  $('#clear-expenses').hidden = state.expenses.length === 0;
-  $('#total').textContent = money.format(state.expenses.reduce((sum, exp) => sum + exp.amount, 0));
-  $('#expense-count').textContent = state.expenses.length;
-  $('#member-count').textContent = state.members.length;
-  renderBalances();
+function savePrefs(){ localStorage.setItem(prefKey,JSON.stringify(prefs)); money=new Intl.NumberFormat(prefs.language==='en'?'en-US':'id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}); applyPrefs(); }
+async function request(path, options={}) {
+  const response=await fetch(path,{...options,headers:{'content-type':'application/json',...(options.headers||{})}});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(data.error||`HTTP ${response.status}`);
+  return data;
 }
-function renderBalances() {
-  const list = $('#balance-list'), settlement = $('#settlement'); list.replaceChildren(); settlement.replaceChildren();
-  if (!state.members.length || !state.expenses.length) {
-    settlement.innerHTML = '<div class="empty-illustration" aria-hidden="true">↗</div><p>Tambahkan anggota dan pengeluaran untuk melihat pembagian.</p>'; return;
-  }
-  let balances, transfers;
-  try { balances = calculateBalances(state.members, state.expenses); transfers = settleBalances(balances); }
-  catch { settlement.innerHTML = '<p>Data pembagian belum lengkap. Periksa anggota dan pengeluaran.</p>'; return; }
-  for (const person of balances) {
-    const row = document.createElement('div'); row.className = 'balance-row';
-    const status = person.balance > 0 ? 'menerima' : person.balance < 0 ? 'perlu membayar' : 'lunas';
-    const color = person.balance > 0 ? 'positive' : person.balance < 0 ? 'negative' : 'zero';
-    row.innerHTML = `<span class="balance-name"><span class="avatar">${safe(person.name.trim().charAt(0).toUpperCase())}</span>${safe(person.name)} <span class="sr-only">${status}</span></span><span class="balance-value ${color}">${person.balance > 0 ? '+' : ''}${money.format(person.balance)}</span>`;
-    list.append(row);
-  }
-  if (!transfers.length) { settlement.innerHTML = '<p>Semua sudah pas. Tidak ada transfer yang diperlukan.</p>'; return; }
-  for (const transfer of transfers) {
-    const card = document.createElement('div'); card.className = 'transfer';
-    card.innerHTML = `<strong>${safe(transfer.fromName)}</strong> transfer ke <strong>${safe(transfer.toName)}</strong><span class="transfer-amount">${money.format(transfer.amount)}</span>`;
-    settlement.append(card);
-  }
+async function persist(){
+  if(serverOnline){try{const result=await request('/api/database',{method:'PUT',body:JSON.stringify({schema:DATABASE_SCHEMA,...state})});state=result.database;setDbStatus(true,t('saved'));return;}catch{serverOnline=false;setDbStatus(false,t('dbOffline'));}}
+  localStorage.setItem('bagibayar.emergency.v1',JSON.stringify({schema:DATABASE_SCHEMA,...state}));
 }
-$('#member-form').addEventListener('submit', event => {
-  event.preventDefault(); const input = $('#member-name'); const name = input.value.trim();
-  if (!name) return;
-  if (state.members.some(m => m.name.toLocaleLowerCase('id') === name.toLocaleLowerCase('id'))) return toast('Nama anggota itu sudah ada.');
-  state.members.push({ id: id(), name }); input.value = ''; save(); render(); input.focus();
-});
-$('#expense-form').addEventListener('submit', event => {
-  event.preventDefault();
-  const title = $('#expense-title').value.trim(), amount = Number($('#expense-amount').value), payerId = $('#expense-payer').value;
-  const participantIds = [...document.querySelectorAll('input[name="participants"]:checked')].map(input => input.value);
-  if (!title || !Number.isSafeInteger(amount) || amount < 1 || !payerId || !participantIds.length) return toast('Lengkapi biaya, nominal, pembayar, dan peserta.');
-  state.expenses.unshift({ id: id(), title, amount, payerId, participantIds, createdAt: new Date().toISOString() });
-  save(); render(); $('#expense-form').reset(); document.querySelectorAll('input[name="participants"]').forEach(input => { input.checked = true; }); toast('Pengeluaran berhasil dicatat.');
-});
-$('#clear-expenses').addEventListener('click', () => {
-  if (!confirm('Hapus semua catatan pengeluaran? Anggota tetap disimpan.')) return;
-  state.expenses = []; save(); render(); toast('Semua pengeluaran dihapus.');
-});
-render();
+function setDbStatus(online,message){const el=$('#db-status');el.classList.toggle('offline',!online);el.querySelector('span').textContent=message;}
+async function initialize(){
+  applyPrefs();
+  try{await request('/api/health');serverOnline=true;state=validateDatabase(await request('/api/database'));setDbStatus(true,t('dbOnline'));}
+  catch{serverOnline=false;try{const stored=JSON.parse(localStorage.getItem('bagibayar.emergency.v1')||'{"members":[],"expenses":[]}');state=validateDatabase({schema:stored.schema||DATABASE_SCHEMA,members:stored.members||[],expenses:stored.expenses||[]});}catch{state={members:[],expenses:[]};}setDbStatus(false,t('dbOffline'));}
+  render();
+}
+function render(){
+ const memberList=$('#member-list');if(!memberList)return;memberList.replaceChildren();
+ for(const member of state.members){const li=document.createElement('li');li.className='member-chip';li.innerHTML=`<span class="avatar">${esc(member.name.trim().charAt(0).toUpperCase())}</span><span>${esc(member.name)}</span><button class="remove-member" type="button" aria-label="${t('deleteMember')} ${esc(member.name)}" title="${t('deleteMember')}">×</button>`;li.querySelector('button').addEventListener('click',async()=>{if(state.expenses.some(x=>x.payerId===member.id||x.participantIds.includes(member.id)))return showToast(t('deleteMemberLinked'));state.members=state.members.filter(x=>x.id!==member.id);await persist();render();showToast(t('memberRemoved'));});memberList.append(li);}
+ $('#member-empty').hidden=state.members.length>0;
+ const payer=$('#expense-payer');payer.replaceChildren();payer.disabled=!state.members.length;$('#expense-submit').disabled=!state.members.length;
+ payer.add(new Option(state.members.length?t('payerPlaceholder'):t('addMemberFirst'),''));state.members.forEach(m=>payer.add(new Option(m.name,m.id)));
+ const options=$('#participant-options');options.replaceChildren();if(!state.members.length)options.innerHTML=`<span class="hint">${t('participantsEmpty')}</span>`;else state.members.forEach((m,i)=>{const label=document.createElement('label');label.className='check-option';const input=document.createElement('input');input.type='checkbox';input.name='participants';input.value=m.id;input.checked=true;input.id=`participant-${i}`;const span=document.createElement('span');span.textContent=m.name;label.append(input,span);options.append(label);});
+ const list=$('#expense-list');list.replaceChildren();for(const exp of state.expenses){const payerName=state.members.find(m=>m.id===exp.payerId)?.name||'—';const row=document.createElement('div');row.className='expense-row';row.innerHTML=`<div><div class="expense-title">${esc(exp.title)}</div><span class="expense-meta">${t('paid')} ${esc(payerName)} · ${exp.participantIds.length} ${t('people')}</span></div><span class="expense-amount">${money.format(exp.amount)}</span><button type="button" class="delete-expense" aria-label="${t('removeExpense')} ${esc(exp.title)}">×</button>`;row.querySelector('button').addEventListener('click',async()=>{state.expenses=state.expenses.filter(x=>x.id!==exp.id);await persist();render();showToast(t('expenseRemoved'));});list.append(row);}
+ $('#expense-empty').hidden=state.expenses.length>0;$('#clear-expenses').hidden=!state.expenses.length;$('#total').textContent=money.format(state.expenses.reduce((sum,x)=>sum+x.amount,0));$('#expense-count').textContent=state.expenses.length;$('#member-count').textContent=state.members.length;renderBalances();
+}
+function renderBalances(){const list=$('#balance-list'),settlement=$('#settlement');list.replaceChildren();settlement.replaceChildren();if(!state.members.length||!state.expenses.length){settlement.innerHTML=`<div class="empty-illustration" aria-hidden="true">↗</div><p>${t('settlementEmpty')}</p>`;return;}let balances,transfers;try{balances=calculateBalances(state.members,state.expenses);transfers=settleBalances(balances);}catch{settlement.innerHTML=`<p>${t('invalidData')}</p>`;return;}for(const person of balances){const row=document.createElement('div');row.className='balance-row';const status=person.balance>0?t('receives'):person.balance<0?t('owes'):t('settled');const color=person.balance>0?'positive':person.balance<0?'negative':'zero';row.innerHTML=`<span class="balance-name"><span class="avatar">${esc(person.name.trim().charAt(0).toUpperCase())}</span>${esc(person.name)} <span class="sr-only">${status}</span></span><span class="balance-value ${color}">${person.balance>0?'+':''}${money.format(person.balance)}</span>`;list.append(row);}if(!transfers.length){settlement.innerHTML=`<p>${t('allEven')}</p>`;return;}for(const x of transfers){const card=document.createElement('div');card.className='transfer';card.innerHTML=`<strong>${esc(x.fromName)}</strong> → <strong>${esc(x.toName)}</strong><span class="transfer-amount">${money.format(x.amount)}</span>`;settlement.append(card);}}
+function newId(){return globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;}
+$('#member-form').addEventListener('submit',async e=>{e.preventDefault();const input=$('#member-name'),name=input.value.trim();if(!name)return;if(state.members.some(m=>m.name.toLocaleLowerCase('id')===name.toLocaleLowerCase('id')))return showToast(t('memberDuplicate'));state.members.push({id:newId(),name});input.value='';await persist();render();input.focus();});
+$('#expense-form').addEventListener('submit',async e=>{e.preventDefault();const title=$('#expense-title').value.trim(),amount=Number($('#expense-amount').value),payerId=$('#expense-payer').value,participantIds=[...document.querySelectorAll('input[name="participants"]:checked')].map(x=>x.value);if(!title||!Number.isSafeInteger(amount)||amount<1||!payerId||!participantIds.length)return showToast(t('fillExpense'));state.expenses.unshift({id:newId(),title,amount,payerId,participantIds,createdAt:new Date().toISOString()});await persist();render();$('#expense-form').reset();document.querySelectorAll('input[name="participants"]').forEach(x=>x.checked=true);showToast(t('expenseSaved'));});
+$('#clear-expenses').addEventListener('click',async()=>{if(!confirm(t('confirmDelete')))return;state.expenses=[];await persist();render();showToast(t('allDeleted'));});
+$('#appearance').addEventListener('change',e=>{prefs.appearance=e.target.value;savePrefs();});$('#visual-style').addEventListener('change',e=>{prefs.style=e.target.value;savePrefs();});$('#accent').addEventListener('change',e=>{prefs.accent=e.target.value;savePrefs();});$('#language').addEventListener('change',e=>{prefs.language=e.target.value;savePrefs();});
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{if(prefs.appearance==='system')applyPrefs();});
+$('#import-trigger').addEventListener('click',()=>$('#import-file').click());$('#import-file').addEventListener('change',async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{const db=validateDatabase(JSON.parse(await file.text()));if(!confirm(t('confirmImport')))return;state={members:db.members,expenses:db.expenses};await persist();render();showToast(t('importSuccess'));}catch(error){showToast(`${t('importFail')}: ${error.message}`);}});
+$('#export-db').addEventListener('click',e=>{if(!serverOnline){e.preventDefault();const blob=new Blob([JSON.stringify({schema:DATABASE_SCHEMA,...state},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='bagibayar-database.json';a.click();URL.revokeObjectURL(url);}});
+initialize();

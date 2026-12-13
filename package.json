@@ -1,8 +1,9 @@
 {
   "name": "bagi-bayar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": false,
   "type": "module",
-  "description": "Pembagi biaya bersama yang sederhana, lokal, dan tanpa akun.",
-  "scripts": { "test": "node --test" }
+  "description": "Pembagi biaya bersama dengan tema, bahasa, backend dan database lokal.",
+  "scripts": { "start": "node backend/server.js", "test": "node --test test/*.test.js" },
+  "engines": { "node": ">=20" }
 }
