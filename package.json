@@ -1,0 +1,8 @@
+{
+  "name": "bagi-bayar",
+  "version": "1.0.0",
+  "private": false,
+  "type": "module",
+  "description": "Pembagi biaya bersama yang sederhana, lokal, dan tanpa akun.",
+  "scripts": { "test": "node --test" }
+}
